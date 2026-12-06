@@ -22,12 +22,10 @@ public sealed class MultiHostTests(InfrastructureFixture infrastructure)
         await using var configured = host.WithWebHostBuilder(builder =>
             builder.ConfigureServices(services =>
                 services.AddAuthorization(options =>
-                    options.AddPolicy(
-                        "Managers",
-                        policy =>
-                            policy
-                                .AddAuthenticationSchemes(OidcProxyDefaults.CookieScheme("spa"))
-                                .RequireRole("manager")
+                    options.AddPolicy("Managers", policy =>
+                        policy
+                            .AddAuthenticationSchemes(OidcProxyDefaults.CookieScheme("spa"))
+                            .RequireRole("manager")
                     )
                 )
             )

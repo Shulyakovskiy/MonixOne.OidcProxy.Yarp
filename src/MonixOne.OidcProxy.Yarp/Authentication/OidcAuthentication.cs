@@ -31,125 +31,118 @@ internal static class OidcAuthentication
     {
         services
             .AddAuthentication()
-            .AddCookie(
-                OidcProxyDefaults.CookieScheme(name),
-                cookie =>
+            .AddCookie(OidcProxyDefaults.CookieScheme(name), cookie =>
+            {
+                cookie.Cookie.Name = OidcProxyDefaults.CookieName(name);
+                cookie.Cookie.Path = "/";
+                cookie.Cookie.Domain = null;
+                cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                cookie.Cookie.HttpOnly = true;
+                cookie.Cookie.SameSite = SameSiteMode.Strict;
+                cookie.Cookie.IsEssential = true;
+                cookie.SlidingExpiration = false;
+                cookie.Events.OnRedirectToLogin = context =>
                 {
-                    cookie.Cookie.Name = OidcProxyDefaults.CookieName(name);
-                    cookie.Cookie.Path = "/";
-                    cookie.Cookie.Domain = null;
-                    cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-                    cookie.Cookie.HttpOnly = true;
-                    cookie.Cookie.SameSite = SameSiteMode.Strict;
-                    cookie.Cookie.IsEssential = true;
-                    cookie.SlidingExpiration = false;
-                    cookie.Events.OnRedirectToLogin = context =>
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return Task.CompletedTask;
+                };
+                cookie.Events.OnRedirectToAccessDenied = context =>
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    return Task.CompletedTask;
+                };
+                cookie.Events.OnValidatePrincipal = async context =>
+                {
+                    if (
+                        context
+                            .HttpContext.RequestServices.GetRequiredService<BffClients>()
+                            .Find(context.Request)
+                            ?.Name != name
+                    )
                     {
-                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                        return Task.CompletedTask;
-                    };
-                    cookie.Events.OnRedirectToAccessDenied = context =>
+                        context.RejectPrincipal();
+                        return;
+                    }
+
+                    var id = context.Principal?.FindFirstValue(BffConstants.SessionClaim);
+                    try
                     {
-                        context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                        return Task.CompletedTask;
-                    };
-                    cookie.Events.OnValidatePrincipal = async context =>
+                        var snapshot = id is null
+                            ? null
+                            : await context
+                                .HttpContext.RequestServices.GetRequiredKeyedService<SessionStore>(
+                                    name
+                                )
+                                .ReadAsync(id, context.HttpContext.RequestAborted);
+                        if (snapshot is null)
+                            context.RejectPrincipal();
+                        else
+                        {
+                            context.ReplacePrincipal(
+                                SessionPrincipal.WithSessionId(
+                                    snapshot.State.ReadTicket().Principal,
+                                    id!
+                                )
+                            );
+                            context.HttpContext.Items[BffConstants.SessionSnapshotItem] = (
+                                name,
+                                snapshot
+                            );
+                        }
+                    }
+                    catch (Exception e)
+                        when (e
+                                is RedisException
+                                    or RedisTimeoutException
+                                    or SessionUnavailableException
+                        )
                     {
-                        if (
+                        context.HttpContext.Items[typeof(SessionUnavailableException)] = true;
+                        context.RejectPrincipal();
+                    }
+                };
+                cookie.Events.OnSigningOut = async context =>
+                {
+                    var id = context.HttpContext.User.FindFirstValue(BffConstants.SessionClaim);
+                    if (
+                        id is not null
+                        && !Equals(
+                            context.HttpContext.Items[BffConstants.RemovedSessionItem],
+                            (name, id)
+                        )
+                    )
+                    {
+                        using var timeout = new CancellationTokenSource(
                             context
                                 .HttpContext.RequestServices.GetRequiredService<BffClients>()
-                                .Find(context.Request)
-                                ?.Name != name
-                        )
-                        {
-                            context.RejectPrincipal();
-                            return;
-                        }
-
-                        var id = context.Principal?.FindFirstValue(BffConstants.SessionClaim);
+                                .ByName[name]
+                                .Options.SessionStoreTimeout
+                        );
                         try
                         {
-                            var snapshot = id is null
-                                ? null
-                                : await context
-                                    .HttpContext.RequestServices.GetRequiredKeyedService<SessionStore>(
-                                        name
-                                    )
-                                    .ReadAsync(id, context.HttpContext.RequestAborted);
-                            if (snapshot is null)
-                                context.RejectPrincipal();
-                            else
-                            {
-                                context.ReplacePrincipal(
-                                    SessionPrincipal.WithSessionId(
-                                        snapshot.State.ReadTicket().Principal,
-                                        id!
-                                    )
-                                );
-                                context.HttpContext.Items[BffConstants.SessionSnapshotItem] = (
-                                    name,
-                                    snapshot
-                                );
-                            }
+                            await context
+                                .HttpContext.RequestServices.GetRequiredKeyedService<SessionStore>(
+                                    name
+                                )
+                                .RemoveAsync(id, timeout.Token);
                         }
-                        catch (Exception e)
-                            when (e
-                                    is RedisException
-                                        or RedisTimeoutException
-                                        or SessionUnavailableException
-                            )
+                        catch (OperationCanceledException e) when (timeout.IsCancellationRequested)
                         {
-                            context.HttpContext.Items[typeof(SessionUnavailableException)] = true;
-                            context.RejectPrincipal();
-                        }
-                    };
-                    cookie.Events.OnSigningOut = async context =>
-                    {
-                        var id = context.HttpContext.User.FindFirstValue(BffConstants.SessionClaim);
-                        if (
-                            id is not null
-                            && !Equals(
-                                context.HttpContext.Items[BffConstants.RemovedSessionItem],
-                                (name, id)
-                            )
-                        )
-                        {
-                            using var timeout = new CancellationTokenSource(
-                                context
-                                    .HttpContext.RequestServices.GetRequiredService<BffClients>()
-                                    .ByName[name]
-                                    .Options.SessionStoreTimeout
+                            throw new SessionUnavailableException(
+                                "Unable to confirm session invalidation within its server budget.",
+                                e
                             );
-                            try
-                            {
-                                await context
-                                    .HttpContext.RequestServices.GetRequiredKeyedService<SessionStore>(
-                                        name
-                                    )
-                                    .RemoveAsync(id, timeout.Token);
-                            }
-                            catch (OperationCanceledException e)
-                                when (timeout.IsCancellationRequested)
-                            {
-                                throw new SessionUnavailableException(
-                                    "Unable to confirm session invalidation within its server budget.",
-                                    e
-                                );
-                            }
                         }
-                    };
-                }
-            )
-            .AddOpenIdConnect(
-                OidcProxyDefaults.OpenIdConnectScheme(name),
-                oidc =>
-                {
-                    oidc.BackchannelTimeout = DefaultBackchannelTimeout;
-                    oidc.TokenValidationParameters.NameClaimType = "name";
-                    oidc.TokenValidationParameters.RoleClaimType = "role";
-                    configureOidc(oidc);
-                }
-            );
+                    }
+                };
+            })
+            .AddOpenIdConnect(OidcProxyDefaults.OpenIdConnectScheme(name), oidc =>
+            {
+                oidc.BackchannelTimeout = DefaultBackchannelTimeout;
+                oidc.TokenValidationParameters.NameClaimType = "name";
+                oidc.TokenValidationParameters.RoleClaimType = "role";
+                configureOidc(oidc);
+            });
         services
             .AddOptions<CookieAuthenticationOptions>(OidcProxyDefaults.CookieScheme(name))
             .Configure<IOptionsMonitor<OidcProxyClientOptions>>(

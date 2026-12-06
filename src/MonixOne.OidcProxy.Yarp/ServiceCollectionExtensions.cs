@@ -80,15 +80,13 @@ public static class ServiceCollectionExtensions
         AddRedisAlias(services);
         services.AddReverseProxy().LoadFromConfig(configuration.GetRequiredSection("ReverseProxy"));
         services.AddCors(options =>
-            options.AddPolicy(
-                OidcProxyDefaults.CorsPolicy,
-                policy =>
-                    policy
-                        .WithOrigins(configuration.GetSection("Cors:Origins").Get<string[]>() ?? [])
-                        .AllowAnyHeader()
-                        .AllowAnyMethod()
-                        .AllowCredentials()
-                        .WithExposedHeaders(GatewayTraceTransformProvider.CorrelationHeader)
+            options.AddPolicy(OidcProxyDefaults.CorsPolicy, policy =>
+                policy
+                    .WithOrigins(configuration.GetSection("Cors:Origins").Get<string[]>() ?? [])
+                    .AllowAnyHeader()
+                    .AllowAnyMethod()
+                    .AllowCredentials()
+                    .WithExposedHeaders(GatewayTraceTransformProvider.CorrelationHeader)
             )
         );
         services.Configure<ForwardedHeadersOptions>(options =>
@@ -333,30 +331,26 @@ public static class ServiceCollectionExtensions
                 "RememberedSessionTimeout must be positive and at most 365 days."
             )
             .ValidateOnStart();
-        services.AddKeyedSingleton<SessionStore>(
-            name,
-            (sp, _) =>
-                new SessionStore(
-                    sp.GetRequiredService<BffClients>().ByName[name],
-                    sp.GetRequiredService<ConnectionMultiplexer>(),
-                    sp.GetRequiredService<IDataProtectionProvider>(),
-                    sp.GetRequiredService<TimeProvider>(),
-                    sp.GetRequiredService<IHostApplicationLifetime>(),
-                    sp.GetRequiredService<BffTelemetry>()
-                )
+        services.AddKeyedSingleton<SessionStore>(name, (sp, _) =>
+            new SessionStore(
+                sp.GetRequiredService<BffClients>().ByName[name],
+                sp.GetRequiredService<ConnectionMultiplexer>(),
+                sp.GetRequiredService<IDataProtectionProvider>(),
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<IHostApplicationLifetime>(),
+                sp.GetRequiredService<BffTelemetry>()
+            )
         );
-        services.AddKeyedSingleton<TokenSession>(
-            name,
-            (sp, _) =>
-                new TokenSession(
-                    sp.GetRequiredKeyedService<SessionStore>(name),
-                    sp.GetRequiredService<BffClients>().ByName[name],
-                    sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>(),
-                    sp.GetRequiredService<TimeProvider>(),
-                    sp.GetRequiredService<IHostApplicationLifetime>(),
-                    sp.GetRequiredService<ILogger<TokenSession>>(),
-                    sp.GetRequiredService<BffTelemetry>()
-                )
+        services.AddKeyedSingleton<TokenSession>(name, (sp, _) =>
+            new TokenSession(
+                sp.GetRequiredKeyedService<SessionStore>(name),
+                sp.GetRequiredService<BffClients>().ByName[name],
+                sp.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>(),
+                sp.GetRequiredService<TimeProvider>(),
+                sp.GetRequiredService<IHostApplicationLifetime>(),
+                sp.GetRequiredService<ILogger<TokenSession>>(),
+                sp.GetRequiredService<BffTelemetry>()
+            )
         );
         OidcAuthentication.Register(services, name, configureOidc);
         return services;

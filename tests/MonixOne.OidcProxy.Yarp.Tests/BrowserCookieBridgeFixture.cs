@@ -109,10 +109,8 @@ internal sealed class BrowserCookieBridgeFixture : IAsyncDisposable
             );
         };
         Host.UseKestrel(options =>
-            options.Listen(
-                IPAddress.Loopback,
-                0,
-                endpoint => endpoint.UseHttps(infrastructure.Certificate)
+            options.Listen(IPAddress.Loopback, 0, endpoint =>
+                endpoint.UseHttps(infrastructure.Certificate)
             )
         );
 
@@ -267,16 +265,14 @@ internal sealed class BrowserCookieBridgeFixture : IAsyncDisposable
         var context = await Browser.NewContextAsync();
         context.SetDefaultTimeout(10000);
         // Unexpected destinations fail locally instead of relying on internet access.
-        await context.RouteAsync(
-            "**/*",
-            route =>
-                new Uri(route.Request.Url).Host
-                    is "admin.suite.test"
-                        or "untrusted.suite.test"
-                        or "provider.external.test"
-                        or "localhost"
-                    ? route.ContinueAsync()
-                    : route.AbortAsync()
+        await context.RouteAsync("**/*", route =>
+            new Uri(route.Request.Url).Host
+                is "admin.suite.test"
+                    or "untrusted.suite.test"
+                    or "provider.external.test"
+                    or "localhost"
+                ? route.ContinueAsync()
+                : route.AbortAsync()
         );
         return context;
     }

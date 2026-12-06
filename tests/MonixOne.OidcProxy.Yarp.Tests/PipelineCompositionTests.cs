@@ -134,15 +134,12 @@ public sealed class PipelineCompositionTests(InfrastructureFixture infrastructur
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.AddFixedWindowLimiter(
-                "bounded",
-                policy =>
-                {
-                    policy.PermitLimit = 1;
-                    policy.Window = TimeSpan.FromHours(1);
-                    policy.QueueLimit = 0;
-                }
-            );
+            options.AddFixedWindowLimiter("bounded", policy =>
+            {
+                policy.PermitLimit = 1;
+                policy.Window = TimeSpan.FromHours(1);
+                policy.QueueLimit = 0;
+            });
         });
         builder.Services.AddOidcProxy(builder.Configuration);
         await using var app = builder.Build();

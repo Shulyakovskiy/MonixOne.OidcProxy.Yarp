@@ -102,15 +102,12 @@ public sealed class BffApplicationFactory(
                 options.EnvironmentName = "testing";
                 options.KeyNamespace = KeyNamespace;
             });
-            services.PostConfigure<OidcProxyClientOptions>(
-                "spa",
-                options =>
-                {
-                    options.PublicOrigin = PublicOrigin;
-                    options.PathBase = PathBase;
-                    ConfigureClientOptions?.Invoke(options);
-                }
-            );
+            services.PostConfigure<OidcProxyClientOptions>("spa", options =>
+            {
+                options.PublicOrigin = PublicOrigin;
+                options.PathBase = PathBase;
+                ConfigureClientOptions?.Invoke(options);
+            });
             services.Configure<OpenIdConnectOptions>(
                 OidcProxyDefaults.OpenIdConnectScheme("spa"),
                 options =>
