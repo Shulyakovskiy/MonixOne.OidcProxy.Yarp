@@ -35,10 +35,8 @@ public sealed class OpenIddictHost(InfrastructureFixture infrastructure) : IAsyn
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.ConfigureKestrel(server =>
-            server.Listen(
-                IPAddress.Loopback,
-                0,
-                listen => listen.UseHttps(infrastructure.Certificate)
+            server.Listen(IPAddress.Loopback, 0, listen =>
+                listen.UseHttps(infrastructure.Certificate)
             )
         );
         builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
@@ -47,18 +45,15 @@ public sealed class OpenIddictHost(InfrastructureFixture infrastructure) : IAsyn
         );
         builder
             .Services.AddAuthentication("identity-session")
-            .AddCookie(
-                "identity-session",
-                cookie =>
+            .AddCookie("identity-session", cookie =>
+            {
+                cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+                cookie.Events.OnRedirectToLogin = context =>
                 {
-                    cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-                    cookie.Events.OnRedirectToLogin = context =>
-                    {
-                        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                        return Task.CompletedTask;
-                    };
-                }
-            );
+                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    return Task.CompletedTask;
+                };
+            });
         builder
             .Services.AddOpenIddict()
             .AddCore(core => core.UseEntityFrameworkCore().UseDbContext<OpenIddictDbContext>())
@@ -94,15 +89,13 @@ public sealed class OpenIddictHost(InfrastructureFixture infrastructure) : IAsyn
                 validation.UseAspNetCore();
             });
         builder.Services.AddAuthorization(authorization =>
-            authorization.AddPolicy(
-                "api-read",
-                policy =>
-                    policy
-                        .AddAuthenticationSchemes(
-                            OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme
-                        )
-                        .RequireAuthenticatedUser()
-                        .RequireAssertion(context => context.User.HasScope("api.read"))
+            authorization.AddPolicy("api-read", policy =>
+                policy
+                    .AddAuthenticationSchemes(
+                        OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme
+                    )
+                    .RequireAuthenticatedUser()
+                    .RequireAssertion(context => context.User.HasScope("api.read"))
             )
         );
 
@@ -114,10 +107,8 @@ public sealed class OpenIddictHost(InfrastructureFixture infrastructure) : IAsyn
                 {
                     var form = await context.Request.ReadFormAsync(context.RequestAborted);
                     if (form["grant_type"] == "refresh_token")
-                        RefreshRequests.AddOrUpdate(
-                            form["client_id"].ToString(),
-                            1,
-                            (_, count) => count + 1
+                        RefreshRequests.AddOrUpdate(form["client_id"].ToString(), 1, (_, count) =>
+                            count + 1
                         );
                 }
                 await next(context);
@@ -125,66 +116,56 @@ public sealed class OpenIddictHost(InfrastructureFixture infrastructure) : IAsyn
         );
         _app.UseAuthentication();
         _app.UseAuthorization();
-        _app.MapPost(
-            "/test/session",
-            () =>
-                Results.SignIn(
-                    new ClaimsPrincipal(
-                        new ClaimsIdentity([new Claim("sub", Subject)], "identity-session")
-                    ),
-                    authenticationScheme: "identity-session"
-                )
-        );
-        _app.MapGet(
-            "/connect/authorize",
-            async (HttpContext context) =>
-            {
-                var session = await context.AuthenticateAsync("identity-session");
-                if (!session.Succeeded)
-                    return Results.Challenge(authenticationSchemes: ["identity-session"]);
-                var request = context.GetOpenIddictServerRequest()!;
-                var identity = new ClaimsIdentity("identity-session", "name", "role");
-                identity.AddClaim(new Claim("sub", Subject));
-                identity.AddClaim(
-                    new Claim("role", "reader").SetDestinations(
-                        OpenIddictConstants.Destinations.AccessToken
-                    )
-                );
-                var principal = new ClaimsPrincipal(identity);
-                principal.SetScopes(request.GetScopes());
-                principal.SetResources("resource-api");
-                return Results.SignIn(
-                    principal,
-                    authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme
-                );
-            }
-        );
-        _app.MapGet(
-            "/connect/logout",
-            () =>
-                Results.SignOut(
-                    authenticationSchemes:
-                    [
-                        "identity-session",
-                        OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
-                    ]
-                )
-        );
-        _app.MapGet(
-                "/api/status",
-                (HttpContext context) =>
-                {
-                    ResourceTokens.Enqueue(context.Request.Headers.Authorization.ToString());
-                    return Results.Json(
-                        new
-                        {
-                            subject = context.User.GetClaim("sub"),
-                            scopes = context.User.GetScopes(),
-                            roles = context.User.GetClaims("role"),
-                        }
-                    );
-                }
+        _app.MapPost("/test/session", () =>
+            Results.SignIn(
+                new ClaimsPrincipal(
+                    new ClaimsIdentity([new Claim("sub", Subject)], "identity-session")
+                ),
+                authenticationScheme: "identity-session"
             )
+        );
+        _app.MapGet("/connect/authorize", async (HttpContext context) =>
+        {
+            var session = await context.AuthenticateAsync("identity-session");
+            if (!session.Succeeded)
+                return Results.Challenge(authenticationSchemes: ["identity-session"]);
+            var request = context.GetOpenIddictServerRequest()!;
+            var identity = new ClaimsIdentity("identity-session", "name", "role");
+            identity.AddClaim(new Claim("sub", Subject));
+            identity.AddClaim(
+                new Claim("role", "reader").SetDestinations(
+                    OpenIddictConstants.Destinations.AccessToken
+                )
+            );
+            var principal = new ClaimsPrincipal(identity);
+            principal.SetScopes(request.GetScopes());
+            principal.SetResources("resource-api");
+            return Results.SignIn(
+                principal,
+                authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme
+            );
+        });
+        _app.MapGet("/connect/logout", () =>
+            Results.SignOut(
+                authenticationSchemes:
+                [
+                    "identity-session",
+                    OpenIddictServerAspNetCoreDefaults.AuthenticationScheme,
+                ]
+            )
+        );
+        _app.MapGet("/api/status", (HttpContext context) =>
+            {
+                ResourceTokens.Enqueue(context.Request.Headers.Authorization.ToString());
+                return Results.Json(
+                    new
+                    {
+                        subject = context.User.GetClaim("sub"),
+                        scopes = context.User.GetScopes(),
+                        roles = context.User.GetClaims("role"),
+                    }
+                );
+            })
             .RequireAuthorization("api-read");
 
         await using (var scope = _app.Services.CreateAsyncScope())

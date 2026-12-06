@@ -142,8 +142,7 @@ public sealed class SessionLifetimeTests(InfrastructureFixture infrastructure)
             protector.Unprotect((string)(await database.StringGetAsync(key))!)
         )!;
         payload.AsObject().Remove("RefreshAt");
-        var ttl =
-            await database.KeyTimeToLiveAsync(key)
+        var ttl = await database.KeyTimeToLiveAsync(key)
             ?? throw new InvalidOperationException("Fixture session must have a TTL.");
         await database.StringSetAsync(key, protector.Protect(payload.ToJsonString()), ttl);
 

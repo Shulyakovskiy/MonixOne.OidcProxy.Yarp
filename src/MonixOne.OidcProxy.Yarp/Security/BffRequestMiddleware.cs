@@ -19,9 +19,8 @@ internal sealed class BffRequestMiddleware(RequestDelegate next, ILoggerFactory 
     internal static void Register(IServiceCollection services)
     {
         services.AddAuthorization(authorization =>
-            authorization.AddPolicy(
-                BffConstants.AuthorizationPolicy,
-                policy => policy.RequireAuthenticatedUser()
+            authorization.AddPolicy(BffConstants.AuthorizationPolicy, policy =>
+                policy.RequireAuthenticatedUser()
             )
         );
         services.AddAntiforgery(antiforgery =>

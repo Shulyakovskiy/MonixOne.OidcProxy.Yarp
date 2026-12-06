@@ -107,8 +107,8 @@ internal sealed class TokenSession(
             }
             var refreshToken = ticket.Properties.GetTokenValue("refresh_token");
             // Records without RefreshAt derive a stable threshold on their first activity.
-            var refreshAt =
-                snapshot.State.RefreshAt ?? StoredSession.CalculateRefreshAt(expiresAt, now);
+            var refreshAt = snapshot.State.RefreshAt
+                ?? StoredSession.CalculateRefreshAt(expiresAt, now);
             if (expiresAt > now && (string.IsNullOrEmpty(refreshToken) || now < refreshAt))
             {
                 if (await TouchAsync(snapshot, activityAt, refreshAt, reused, cancellationToken))
@@ -162,10 +162,9 @@ internal sealed class TokenSession(
         ct.ThrowIfCancellationRequested();
         // Each TokenSession belongs to one client. Lazy prevents losing factories
         // from starting extra owners; caller cancellation only stops that waiter.
-        var operation = _refreshes.GetOrAdd(
-            snapshot.Id,
-            _ => new Lazy<Task>(() => CoordinateRefreshAsync(snapshot))
-        );
+        var operation = _refreshes.GetOrAdd(snapshot.Id, _ => new Lazy<Task>(() =>
+            CoordinateRefreshAsync(snapshot)
+        ));
         var started = Stopwatch.GetTimestamp();
         try
         {
@@ -234,8 +233,8 @@ internal sealed class TokenSession(
                     continue;
                 }
                 var refreshToken = ticket.Properties.GetTokenValue("refresh_token");
-                var refreshAt =
-                    snapshot.State.RefreshAt ?? StoredSession.CalculateRefreshAt(expiresAt, now);
+                var refreshAt = snapshot.State.RefreshAt
+                    ?? StoredSession.CalculateRefreshAt(expiresAt, now);
                 if (string.IsNullOrEmpty(refreshToken) || now < refreshAt)
                     return;
                 var operation = RandomNumberGenerator.GetHexString(32);
